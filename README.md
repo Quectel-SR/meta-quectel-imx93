@@ -24,11 +24,6 @@ Legacy modifications to NXP layers are carried here as bbappends instead
 of editing the upstream checkout. Existing board DTB and U-Boot defconfig
 names are preserved.
 
-The default MIPI panel is HX8399 with GT1X touch. RGB and LVDS remain
-available through their respective DTBs.
-The LVDS GT9xx touchscreen disables stylus button reporting so it is
-identified as a touchscreen rather than a graphics tablet.
-
 ## Build
 
 ```bash
