@@ -1,0 +1,76 @@
+From 8042c0ab9783877c2a39baee2d09ee57370e9c5e Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Fri, 27 Feb 2026 16:34:09 +0800
+Subject: [PATCH] [Lyman][FIX] : Hardware Support for V1.2 Revision: 1.Updated
+ Ethernet FEC reset pin to PCAL6524 Pin 10;2.USB CC chip is routed and
+ connected to I2C3
+
+---
+ .../imx93-quectel-srg093x-common.dts          | 37 ++++++++++---------
+ 1 file changed, 20 insertions(+), 17 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+index 3ca37606aa53..5a63dc32c1f8 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+@@ -429,7 +429,7 @@ &fec {
+ 	phy-handle = <&ethphy2>;
+ 	fsl,magic-packet;
+ 	pinctrl-assert-gpios = <&pcal6524 13 GPIO_ACTIVE_LOW>;
+-	phy-reset-gpios = <&pcal6524 12 GPIO_ACTIVE_HIGH>;
++	phy-reset-gpios = <&pcal6524 9 GPIO_ACTIVE_HIGH>;
+ 	phy-reset-duration = <10>;
+ 	phy-reset-post-delay = <80>;
+ 	phy-reset-active-high;
+@@ -511,23 +511,7 @@ lsm6dsm@6a {
+ 		reg = <0x6a>;
+ 	};
+ 
+-	ptn5150: ptn5150@1d {
+-		compatible = "nxp,ptn5150";
+-		reg = <0x1d>;
+-		interrupt-parent = <&gpio3>;
+-		interrupts = <27 IRQ_TYPE_LEVEL_LOW>;
+-		pinctrl-names = "default";
+-		pinctrl-0 = <&pinctrl_ptn5150>;
+ 
+-		vbus-gpios = <&gpio2 3 GPIO_ACTIVE_HIGH>;
+-		int-gpios = <&gpio3 27 GPIO_ACTIVE_LOW>;
+-
+-		port {
+-			typec1_dr_sw: endpoint {
+-				remote-endpoint = <&usb1_drd_sw>;
+-			};
+-		};
+-	};
+ };
+ 
+ &lpi2c2 {
+@@ -713,5 +697,24 @@ ap1302: ap1302_mipi@3c {
+ 		};
+ 	};
++
++	ptn5150: ptn5150@1d {
++		compatible = "nxp,ptn5150";
++		reg = <0x1d>;
++		interrupt-parent = <&gpio3>;
++		interrupts = <27 IRQ_TYPE_LEVEL_LOW>;
++		pinctrl-names = "default";
++		pinctrl-0 = <&pinctrl_ptn5150>;
++
++		vbus-gpios = <&gpio2 3 GPIO_ACTIVE_HIGH>;
++		int-gpios = <&gpio3 27 GPIO_ACTIVE_LOW>;
++
++		port {
++			typec1_dr_sw: endpoint {
++				remote-endpoint = <&usb1_drd_sw>;
++			};
++		};
++	};
++
+ };
+ 
+ &lpuart1 { /* console */
+-- 
+2.25.1
+

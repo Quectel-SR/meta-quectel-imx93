@@ -1,0 +1,110 @@
+From 801f85e3085e5ba062b1239918126a90b36ce1b2 Mon Sep 17 00:00:00 2001
+From: OpenEmbedded <oe.patch@oe>
+Date: Fri, 13 Mar 2026 07:28:55 +0000
+Subject: [PATCH] Adapt-lvds-panel-to-FCT_EVB1V2
+
+---
+ .../freescale/imx93-quectel-lvds-panel.dts    | 34 +------------------
+ drivers/gpu/drm/panel/panel-quectel-lvds.c    |  7 ----
+ 2 files changed, 1 insertion(+), 40 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+index 5e29ee114538..383efc4a23ce 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+@@ -9,36 +9,13 @@
+ #include "imx93-quectel-srg093x-common.dts"
+ 
+ / {
+-	backlight_lvds: backlight-lvds {
+-		compatible = "pwm-backlight";
+-		pwms = <&tpm4 0 40000 0>;
+-		brightness-levels = <
+-			  0  20  20  21  21  22  22  23
+-			 23  24  24  25  25  26  26  27
+-			 27  28  28  29  29  30  30  31
+-			 31  32  32  33  33  34  34  35
+-			 35  36  36  37  37  38  38  39
+-			 40  41  42  43  44  45  46  47
+-			 48  49  50  51  52  53  54  55
+-			 56  57  58  59  60  61  62  63
+-			 64  65  66  67  68  69  70  71
+-			 72  73  74  75  76  77  78  79
+-			 80  81  82  83  84  85  86  87
+-			 88  89  90  91  92  93  94  95
+-			 96  97  98  99 100
+-		>;
+-		default-brightness-level = <80>;
+-		power-supply = <&reg_lvds_backlight>;
+-	};
+ 
+ 	lvds_panel: panel {
+ 		compatible = "quectel,lvds-panel";
+-		backlight = <&backlight_lvds>;
++		backlight = <&backlight>;
+ 		power-gpios = <&pcal6524 8 GPIO_ACTIVE_HIGH>;/*154_RST_LVDS_3V3_PWR_EN  LVDS_VDD3V3 ext.GPIO8*/
+ 		power-supply = <&reg_vdc_3v3>;/* VDC_3V3 power supply via regulator */
+ 		reset-gpios = <&pcal6524 21 GPIO_ACTIVE_LOW>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
+-		/*enable-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;*/
+-		tp-gpios = <&gpio4 29 GPIO_ACTIVE_HIGH>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
+ 
+ 		port {
+ 			panel_lvds_in: endpoint {
+@@ -47,15 +24,6 @@ panel_lvds_in: endpoint {
+ 		};
+ 	};
+ 
+-	reg_lvds_backlight: regulator-lvds-backlight {
+-		compatible = "regulator-fixed";
+-		regulator-name = "lvds-backlight-power";
+-		regulator-min-microvolt = <1800000>;
+-		regulator-max-microvolt = <1800000>;
+-		gpio = <&gpio2 5 GPIO_ACTIVE_HIGH>;/*IMX_LCDC_D1 GPIO5 */
+-		enable-active-high;
+-	};
+-
+ 	reg_vdc_3v3: regulator-vdc-3v3 {
+ 		compatible = "regulator-fixed";
+ 		regulator-name = "vdc-3v3";
+diff --git a/drivers/gpu/drm/panel/panel-quectel-lvds.c b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+index b2aaa8ba246b..d4dad38b1fbd 100755
+--- a/drivers/gpu/drm/panel/panel-quectel-lvds.c
++++ b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+@@ -33,7 +33,6 @@ struct quectel_lvds_panel {
+ 	struct regulator *supply;	/* VDC 3.3V power supply */
+ 	struct gpio_desc *power_gpio;
+ 	struct gpio_desc *reset_gpio;
+-	struct gpio_desc *tp_gpio;
+ 
+ 	bool prepared;
+ 	bool enabled;
+@@ -75,7 +74,6 @@ static int quectel_lvds_unprepare(struct drm_panel *panel)
+ 
+ 	/* Turn off power GPIOs */
+ 	gpiod_set_value_cansleep(p->power_gpio, 0);
+-	gpiod_set_value_cansleep(p->tp_gpio, 0);
+ 
+ 	/* Disable VDC 3.3V regulator */
+ 	if (p->supply)
+@@ -113,7 +111,6 @@ static int quectel_lvds_prepare(struct drm_panel *panel)
+ 	msleep(220);
+ 	gpiod_set_value_cansleep(p->reset_gpio, 1);
+ 	msleep(120);
+-	gpiod_set_value_cansleep(p->tp_gpio, 1);
+ 
+ 	p->prepared = true;
+ 
+@@ -230,10 +227,6 @@ static int quectel_lvds_panel_probe(struct platform_device *pdev)
+ 	if (IS_ERR(panel->reset_gpio))
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(panel->reset_gpio),
+ 				     "failed to get reset GPIO\n");
+-	panel->tp_gpio = devm_gpiod_get(&pdev->dev, "tp", GPIOD_OUT_HIGH);
+-	if (IS_ERR(panel->tp_gpio))
+-		return dev_err_probe(&pdev->dev, PTR_ERR(panel->tp_gpio),
+-				     "failed to get tp GPIO\n");
+ 	/* Initialize DRM panel with LVDS connector type */
+ 	drm_panel_init(&panel->base, &pdev->dev, &quectel_lvds_panel_funcs,
+ 		       DRM_MODE_CONNECTOR_LVDS);
+-- 
+2.43.0
+

@@ -1,0 +1,346 @@
+From fa11f6abd2fa1b3bf299fef78ba1d7db2327b1cf Mon Sep 17 00:00:00 2001
+From: "billy.zhang" <billy.zhang@quectel.com>
+Date: Mon, 19 Jan 2026 15:31:52 +0800
+Subject: [PATCH] [Billy][Display]: Turning LVDS panel and optimize all panels
+
+---
+ .../boot/dts/freescale/imx93-11x11-evk-ili6137.dts |    2 -
+ .../dts/freescale/imx93-11x11-evk-lvds-panel.dts   |   36 ++++------
+ drivers/clk/imx/clk-fracn-gppll.c                  |    4 +
+ drivers/gpu/drm/panel/panel-ilitek-ili6137.c       |   31 ---------
+ drivers/gpu/drm/panel/panel-quectel-lvds.c         |   70 +++++++++++++-------
+ 5 files changed, 65 insertions(+), 78 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-11x11-evk-ili6137.dts b/arch/arm64/boot/dts/freescale/imx93-11x11-evk-ili6137.dts
+index cf42091c7d51..424b8eff6205 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-11x11-evk-ili6137.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-11x11-evk-ili6137.dts
+@@ -133,7 +133,7 @@ MX93_PAD_GPIO_IO03__GPIO2_IO03			0x51e
+ };
+ 
+ &lcdif {
+-	assigned-clock-rates = <133812000>, <33453000>, <400000000>, <133333333>;
++	assigned-clock-rates = <100359000>, <33453000>, <400000000>, <133333333>;
+ 	status = "okay";
+ };
+ 
+diff --git a/arch/arm64/boot/dts/freescale/imx93-11x11-evk-lvds-panel.dts b/arch/arm64/boot/dts/freescale/imx93-11x11-evk-lvds-panel.dts
+index 050f6dd18b06..5e29ee114538 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-11x11-evk-lvds-panel.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-11x11-evk-lvds-panel.dts
+@@ -35,28 +35,10 @@ lvds_panel: panel {
+ 		compatible = "quectel,lvds-panel";
+ 		backlight = <&backlight_lvds>;
+ 		power-gpios = <&pcal6524 8 GPIO_ACTIVE_HIGH>;/*154_RST_LVDS_3V3_PWR_EN  LVDS_VDD3V3 ext.GPIO8*/
+-
+-		reset-gpios = <&pcal6524 21 GPIO_ACTIVE_HIGH>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
++		power-supply = <&reg_vdc_3v3>;/* VDC_3V3 power supply via regulator */
++		reset-gpios = <&pcal6524 21 GPIO_ACTIVE_LOW>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
+ 		/*enable-gpios = <&gpio0 5 GPIO_ACTIVE_HIGH>;*/
+-
+-		display-timings {
+-			native-mode = <&timing0>;
+-			timing0: timing0 {
+-				clock-frequency = <69790000>;
+-				hactive = <800>;
+-				vactive = <1280>;
+-				hfront-porch = <46>;
+-				hback-porch = <44>;
+-				hsync-len = <2>;
+-				vfront-porch = <14>;
+-				vback-porch = <8>;
+-				vsync-len = <2>;
+-				hsync-active = <0>;
+-				vsync-active = <0>;
+-				de-active = <0>;
+-				pixelclk-active = <0>;
+-			};
+-		};
++		tp-gpios = <&gpio4 29 GPIO_ACTIVE_HIGH>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
+ 
+ 		port {
+ 			panel_lvds_in: endpoint {
+@@ -73,6 +55,16 @@ reg_lvds_backlight: regulator-lvds-backlight {
+ 		gpio = <&gpio2 5 GPIO_ACTIVE_HIGH>;/*IMX_LCDC_D1 GPIO5 */
+ 		enable-active-high;
+ 	};
++
++	reg_vdc_3v3: regulator-vdc-3v3 {
++		compatible = "regulator-fixed";
++		regulator-name = "vdc-3v3";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++		gpio = <&pcal6524 13 GPIO_ACTIVE_HIGH>;/* VDC_3V3 ext.GPIO13 */
++		enable-active-high;
++		regulator-boot-on;/* Enable at boot time for early panel initialization */
++	};
+ };
+ 
+ &ldb {
+@@ -109,7 +101,7 @@ &dsi {
+ 
+ &lcdif {
+ 	status = "okay";
+-	assigned-clock-rates = <279160000>, <69790000>, <400000000>, <133333333>;
++	assigned-clock-rates = <488530000>, <69790000>, <400000000>, <133333333>;
+ };
+ &tpm4 {
+ 	pinctrl-names = "default";
+diff --git a/drivers/clk/imx/clk-fracn-gppll.c b/drivers/clk/imx/clk-fracn-gppll.c
+index cbd9dc00c32e..7855004d0e3c 100755
+--- a/drivers/clk/imx/clk-fracn-gppll.c
++++ b/drivers/clk/imx/clk-fracn-gppll.c
+@@ -85,7 +85,9 @@ static const struct imx_fracn_gppll_rate_table fracn_tbl[] = {
+ 	PLL_FRACN_GP(519750000U, 173, 25, 100, 1, 8),
+ 	PLL_FRACN_GP(498000000U, 166, 0, 1, 0, 8),
+ 	PLL_FRACN_GP(484000000U, 121, 0, 1, 0, 6),
+-	PLL_FRACN_GP(452088000U, 150, 696, 1000, 0, 8),
++	PLL_FRACN_GP(488530000U, 162, 843, 1000, 0, 8),/*Quectel LVDS panel*/
++	PLL_FRACN_GP(452088000U, 150, 696, 1000, 0, 8),/*Quectel MIPI panel*/
++	PLL_FRACN_GP(100359000U, 33, 453, 1000, 0, 8),/*Quectel RGB panel*/
+ 	PLL_FRACN_GP(445333333U, 167, 0, 1, 0, 9),
+ 	PLL_FRACN_GP(400000000U, 200, 0, 1, 0, 12),
+ 	PLL_FRACN_GP(393216000U, 163, 84, 100, 0, 10),
+diff --git a/drivers/gpu/drm/panel/panel-ilitek-ili6137.c b/drivers/gpu/drm/panel/panel-ilitek-ili6137.c
+index f15a5bdff302..7243bcec7d80 100755
+--- a/drivers/gpu/drm/panel/panel-ilitek-ili6137.c
++++ b/drivers/gpu/drm/panel/panel-ilitek-ili6137.c
+@@ -25,7 +25,6 @@ struct ili6137_panel {
+ 	struct drm_panel base;
+ 	struct gpio_desc *power_gpio;
+ 	struct gpio_desc *enable_gpio;
+-	//struct gpio_desc *bl_gpio;
+ };
+ 
+ static inline struct ili6137_panel *
+@@ -57,24 +56,12 @@ static int ili6137_unprepare(struct drm_panel *panel)
+ 
+ 
+ 	/* Wait before turning off power */
+-	//msleep(10);
+ 	return 0;
+ }
+ 
+ static int ili6137_prepare(struct drm_panel *panel)
+ {
+ 	struct ili6137_panel *p = to_ili6137_panel(panel);
+-
+-	/*printk("[billy]goto ili6137_prepare, bl_gpio=%p, power_gpio=%p, enable_gpio=%p\n",
+-	       p->bl_gpio, p->power_gpio, p->enable_gpio);
+-
+-	if (p->bl_gpio) {
+-		printk("[billy]setting bl_gpio to 1\n");
+-		gpiod_set_value_cansleep(p->bl_gpio, 1);
+-	} else {
+-		printk("[billy]bl_gpio is NULL\n");
+-	}
+-	printk("[billy2]bl_gpio value after set: %d\n", gpiod_get_value_cansleep(p->bl_gpio));*/
+ 	/* Turn on power supplies */
+ 	if (p->power_gpio) {
+ 		gpiod_set_value_cansleep(p->power_gpio, 1);
+@@ -82,9 +69,6 @@ static int ili6137_prepare(struct drm_panel *panel)
+ 	/* Wait for power supplies to stabilize */
+ 	msleep(20);
+ 
+-	/* Wait for panel initialization */
+-	//msleep(120);
+-
+ 	return 0;
+ }
+ 
+@@ -172,19 +156,6 @@ static int ili6137_probe(struct platform_device *pdev)
+ 
+ 	if (p->enable_gpio)
+ 		gpiod_get_value_cansleep(p->enable_gpio);
+-
+-	/*p->bl_gpio = devm_gpiod_get_optional(&pdev->dev, "bl", GPIOD_OUT_HIGH);
+-	if (IS_ERR(p->bl_gpio))
+-		return dev_err_probe(&pdev->dev, PTR_ERR(p->bl_gpio),
+-				     "failed to get bl GPIO\n");
+-
+-	if (p->bl_gpio) {
+-		printk("[billy]bl_gpio acquired successfully, initial value: %d\n",
+-		       gpiod_get_value_cansleep(p->bl_gpio));
+-	} else {
+-		printk("[billy]bl_gpio is optional and not provided\n");
+-	}*/
+-
+ 	drm_panel_init(&p->base, &pdev->dev, &ili6137_funcs,
+ 		       DRM_MODE_CONNECTOR_DPI);
+ 
+@@ -194,7 +165,7 @@ static int ili6137_probe(struct platform_device *pdev)
+ 				     "failed to find backlight\n");
+ 
+ 	drm_panel_add(&p->base);
+-
++	dev_info(&pdev->dev, "Quectel RGB panel probed successfully (800x480@33.453MHz)\n");
+ 	return 0;
+ }
+ 
+diff --git a/drivers/gpu/drm/panel/panel-quectel-lvds.c b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+index 35c8d9ecb955..b2aaa8ba246b 100755
+--- a/drivers/gpu/drm/panel/panel-quectel-lvds.c
++++ b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+@@ -30,9 +30,10 @@
+ 
+ struct quectel_lvds_panel {
+ 	struct drm_panel base;
+-	//struct regulator *supply;
++	struct regulator *supply;	/* VDC 3.3V power supply */
+ 	struct gpio_desc *power_gpio;
+ 	struct gpio_desc *reset_gpio;
++	struct gpio_desc *tp_gpio;
+ 
+ 	bool prepared;
+ 	bool enabled;
+@@ -66,17 +67,20 @@ static int quectel_lvds_unprepare(struct drm_panel *panel)
+ 	if (!p->prepared)
+ 		return 0;
+ 
+-	/* Disable enable signal */
+-	//gpiod_set_value_cansleep(p->enable_gpio, 0);
+-
+ 	/* Assert reset signal */
+-	gpiod_set_value_cansleep(p->reset_gpio, 1);
++	gpiod_set_value_cansleep(p->reset_gpio, 0);
+ 
+ 	/* Wait before turning off power */
+ 	msleep(20);
+ 
+-	/* Turn off power supply */
++	/* Turn off power GPIOs */
+ 	gpiod_set_value_cansleep(p->power_gpio, 0);
++	gpiod_set_value_cansleep(p->tp_gpio, 0);
++
++	/* Disable VDC 3.3V regulator */
++	if (p->supply)
++		regulator_disable(p->supply);
++
+ 	p->prepared = false;
+ 
+ 	return 0;
+@@ -85,23 +89,31 @@ static int quectel_lvds_unprepare(struct drm_panel *panel)
+ static int quectel_lvds_prepare(struct drm_panel *panel)
+ {
+ 	struct quectel_lvds_panel *p = to_quectel_lvds_panel(panel);
++	int ret;
+ 
+ 	if (p->prepared)
+ 		return 0;
+ 
+-	dev_info(panel->dev, "[LVDS] Prepare sequence starting\n");
++	/* Enable VDC 3.3V regulator */
++	if (p->supply) {
++		ret = regulator_enable(p->supply);
++		if (ret) {
++			dev_err(panel->dev, "failed to enable VDC 3.3V supply: %d\n", ret);
++			return ret;
++		}
++	}
+ 
+ 	/* Turn on power supply - set to HIGH to enable */
+ 	gpiod_set_value_cansleep(p->power_gpio, 1);
+-	dev_info(panel->dev, "[LVDS] Power GPIO set to HIGH\n");
+ 
+ 	/* Wait for power to stabilize */
+-	msleep(20);
+ 	gpiod_set_value_cansleep(p->reset_gpio, 1);
+-	msleep(120);
++	msleep(10);
+ 	gpiod_set_value_cansleep(p->reset_gpio, 0);
+-	msleep(20);
+-	dev_info(panel->dev, "[billy] Reset sequence completed\n");
++	msleep(220);
++	gpiod_set_value_cansleep(p->reset_gpio, 1);
++	msleep(120);
++	gpiod_set_value_cansleep(p->tp_gpio, 1);
+ 
+ 	p->prepared = true;
+ 
+@@ -125,8 +137,8 @@ static int quectel_lvds_enable(struct drm_panel *panel)
+ /*
+  * Display mode definition based on rk3568-evb.dtsi lvds-panel timing
+  * Resolution: 800x1280
+- * Pixel clock: 75MHz
+- * Timings from rk3568-evb.dtsi lines 186-228
++ * Pixel clock: 69.79MHz
++ * Timings from rk3568-evb.dtsi
+  */
+ static const struct drm_display_mode default_mode = {
+ 	.clock = 69790,			/* 75MHz pixel clock */
+@@ -141,12 +153,17 @@ static const struct drm_display_mode default_mode = {
+ 	.vsync_end = 1280 + 14 + 2,	/* vdisplay + vfp + vsync-len */
+ 	.vtotal = 1280 + 14 + 2 + 8,	/* vdisplay + vfp + vsync + vback-porch */
+ 
++	.flags = DRM_MODE_FLAG_NVSYNC | DRM_MODE_FLAG_NHSYNC,
+ 	.type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED,
+ 
+ 	.width_mm = 172,		/* Physical width from rk3568-evb.dtsi */
+ 	.height_mm = 107,		/* Physical height from rk3568-evb.dtsi */
+ };
+-	
++	/*
++	 * Set bus format to SPWG (Standard Pixel With Ground) LVDS format
++	 * RGB888 1X7X4 means: 24-bit RGB, 1 pixel per clock, 7 bits per channel, 4 lanes
++	 * This matches the bus-format from rk3568-evb.dtsi
++	 */
+ static const u32 panel_bus_formats[] = {
+ 	MEDIA_BUS_FMT_RGB888_1X7X4_SPWG,
+ };
+@@ -168,11 +185,6 @@ static int quectel_lvds_get_modes(struct drm_panel *panel,
+ 
+ 	/* Bus flags from rk3568-evb.dtsi: DE active high */
+ 	connector->display_info.bus_flags = DRM_BUS_FLAG_DE_HIGH;
+-	/*
+-	 * Set bus format to SPWG (Standard Pixel With Ground) LVDS format
+-	 * RGB888 1X7X4 means: 24-bit RGB, 1 pixel per clock, 7 bits per channel, 4 lanes
+-	 * This matches the bus-format from rk3568-evb.dtsi
+-	 */
+ 	drm_display_info_set_bus_formats(&connector->display_info,
+ 					 panel_bus_formats,
+ 					 ARRAY_SIZE(panel_bus_formats));
+@@ -191,27 +203,37 @@ static int quectel_lvds_panel_probe(struct platform_device *pdev)
+ {
+ 	struct quectel_lvds_panel *panel;
+ 	int ret;
+-	printk("[billy]goto quectel_lvds_panel_probe\n");
+ 	panel = devm_kzalloc(&pdev->dev, sizeof(*panel), GFP_KERNEL);
+ 	if (!panel)
+ 		return -ENOMEM;
+ 
+ 	platform_set_drvdata(pdev, panel);
+ 
++	/* Get VDC 3.3V power supply (optional for backward compatibility) */
++	panel->supply = devm_regulator_get_optional(&pdev->dev, "power");
++	if (IS_ERR(panel->supply)) {
++		if (PTR_ERR(panel->supply) == -EPROBE_DEFER)
++			return -EPROBE_DEFER;
++		/* If regulator not found, set to NULL (backward compatibility) */
++		dev_info(&pdev->dev, "No power-supply regulator found, using GPIO only\n");
++		panel->supply = NULL;
++	}
++
+ 	/* Get power GPIO */
+ 	panel->power_gpio = devm_gpiod_get(&pdev->dev, "power", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(panel->power_gpio))
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(panel->power_gpio),
+ 				     "failed to get power GPIO\n");
+-	dev_info(&pdev->dev, "Power GPIO acquired successfully\n");
+ 
+ 	/* Get reset GPIO */
+ 	panel->reset_gpio = devm_gpiod_get(&pdev->dev, "reset", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(panel->reset_gpio))
+ 		return dev_err_probe(&pdev->dev, PTR_ERR(panel->reset_gpio),
+ 				     "failed to get reset GPIO\n");
+-	dev_info(&pdev->dev, "Reset GPIO acquired successfully\n");
+-
++	panel->tp_gpio = devm_gpiod_get(&pdev->dev, "tp", GPIOD_OUT_HIGH);
++	if (IS_ERR(panel->tp_gpio))
++		return dev_err_probe(&pdev->dev, PTR_ERR(panel->tp_gpio),
++				     "failed to get tp GPIO\n");
+ 	/* Initialize DRM panel with LVDS connector type */
+ 	drm_panel_init(&panel->base, &pdev->dev, &quectel_lvds_panel_funcs,
+ 		       DRM_MODE_CONNECTOR_LVDS);
+-- 
+2.43.0
+

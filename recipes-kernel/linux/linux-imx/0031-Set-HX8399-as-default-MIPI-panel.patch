@@ -1,0 +1,115 @@
+Subject: [PATCH] Set HX8399 as the default MIPI panel
+
+---
+ .../dts/freescale/imx93-quectel-srg093x-common.dts |   49 +++++++++++++++-----
+ .../boot/dts/freescale/imx93-quectel-rgb-panel.dts |    6 ++
+ .../dts/freescale/imx93-quectel-lvds-panel.dts     |    6 ++
+ 3 files changed, 49 insertions(+), 12 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+@@ -110,15 +110,6 @@
+ 		regulator-max-microvolt = <3300000>;
+ 		gpio = <&gpio3 7 GPIO_ACTIVE_HIGH>;
+ 		off-on-delay-us = <12000>;
+-		enable-active-high;
+-	};
+-
+-	reg_vdd_12v: regulator-vdd-12v {
+-		compatible = "regulator-fixed";
+-		regulator-name = "reg_vdd_12v";
+-		regulator-min-microvolt = <12000000>;
+-		regulator-max-microvolt = <12000000>;
+-		gpio = <&pcal6524 14 GPIO_ACTIVE_HIGH>;
+ 		enable-active-high;
+ 	};
+ 
+@@ -362,12 +353,11 @@
+ 	#size-cells = <0>;
+ 	status = "okay";
+ 	panel@0 {
+-		compatible = "jadard,jd9522ts";
++		compatible = "himax,hx8399";
+ 		backlight = <&backlight>;
+ 		reg = <0>;
+ 		/*v1p8-supply = <&reg_1p8v>;IMX LCDC_D0 / LCM_LED+/LCM_LED- */
+ 		reset-gpios = <&pcal6524 14 GPIO_ACTIVE_HIGH>;  /* reset*/
+-		pwr-en-gpios = <&pcal6524 14 GPIO_ACTIVE_HIGH>; /*LCDC_D1 / MIPI_DSI_PWR_EN 2.8V*/
+ 		dsi-lanes = <4>;
+ 		/*
+ 		 * video-mode options:
+@@ -467,7 +457,7 @@
+ };
+ &lcdif {
+ 	status = "okay";
+-	assigned-clock-rates = <452088000>, <150696000>, <400000000>, <133333333>;
++	assigned-clock-rates = <425841000>, <141947000>, <400000000>, <133333333>;
+ };
+ 
+ &lpm {
+@@ -1222,3 +1212,38 @@
+ &cpu_crit {
+     temperature = <102000>;
+ };
++
++&lpi2c3 {
++	touchscreen@14 {
++		compatible = "goodix,gt1x";
++		reg = <0x14>;
++
++		interrupt-parent = <&pcal6524>;
++		interrupts = <7 IRQ_TYPE_EDGE_FALLING>;
++
++		goodix,reset-gpio = <&pcal6524 17 GPIO_ACTIVE_HIGH>;
++		goodix,irq-gpio = <&pcal6524 7 GPIO_ACTIVE_HIGH>;
++
++		vdd_ana-supply = <&reg_panel_pwr>;
++
++		goodix,driver-send-cfg = <1>;
++		goodix,default-config0 = [
++				00 38 04 80 07 05 0D 14 22 00 02 0F 55 3C 55 01 00 06 08 30 03 00 00 \
++				00 00 00 00 38 00 00 64 00 00 28 23 64 00 00 82 A0 D2 00 00 00 00 00 \
++				00 00 00 00 00 00 00 04 8B 00 14 5A 58 8A 09 00 2A 22 24 C8 1E 18 32 \
++				EB 06 22 3C 80 3C 3C 32 00 00 00 00 50 00 00 00 00 57 50 32 FF FF 29 \
++				07 00 00 00 00 00 00 00 00 00 00 00 37 64 D0 94 58 3C 00 04 AE 3E 9A \
++				46 8C 4D 7F 55 76 5C 6D 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 \
++				00 00 00 00 00 00 00 1F 1D 1B 1A 19 18 17 16 15 14 13 12 10 0F 0E 0D \
++				0C 0B 0A 09 FF FF FF FF FF FF FF FF FF FF FF FF 06 08 0C 12 13 14 15 \
++				17 18 19 1A FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF FF \
++				FF FF 00 EB 06 23 23 50 3D 54 50 3C 14 32 E0 80 04 51 00 8A 02 40 00 \
++				AA 00 22 22 00 40 14 E0 01
++		];
++
++		/* Dependency: wait for DSI panel to be ready before probing TP */
++		panel = <&dsi>;
++
++		status = "okay";
++	};
++};
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-rgb-panel.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-rgb-panel.dts
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-rgb-panel.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-rgb-panel.dts
+@@ -163,3 +163,9 @@
+ &xcvr {
+ 	status = "disabled";
+ };
++
++&lpi2c3 {
++	touchscreen@14 {
++		status = "disabled";
++	};
++};
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+@@ -108,3 +108,9 @@
+ 		status = "okay";
+ 	};
+ };
++
++&lpi2c3 {
++	touchscreen@14 {
++		status = "disabled";
++	};
++};

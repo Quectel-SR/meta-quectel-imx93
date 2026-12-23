@@ -1,0 +1,84 @@
+######################################
+### cst(code signing tool) user guide
+######################################
+
+1. Generating AHAB keys and certificates
+1.1. Update serial
+$ cd ./keys
+$ vi serial
+ 12345681    # CA serial number generator, no more than 8 digits, default is '12345680'
+
+1.2. Generating PKI tree in CLI mode
+$ cd ./keys
+$ ./ahab_pki_tree.sh --existing-ca  <y/n> [-ca-key <CA key name> -ca-cert <CA cert name>]
+ -kt <ecc/rsa/rsa-pss> -kl <ECC/RSA Key Length> -da <digest algorithm> -duration <years> -srk-ca <y/n>
+where:
+* -existing-ca: Choose whether to use an existing CA key. Valid inputs are:
+  'y': Provide -ca-key with CA key filename and -ca-cert with CA public key certificate filename (including path information).
+  'n': The existing CA key is not selected.
+* -kt: Choose whether to use Elliptic Curve Cryptography (ECC) or RSA or RSA-PSS. Valid inputs are:
+  'ecc': then Supported key lengths: p256, p384, p521
+  'rsa': then Supported key lengths: 2048, 3072, 4096
+  'rsa-pss': then Supported key lengths: 2048, 3072, 4096
+* -kl: Enter the key length for the key type selected.
+* -da: Enter the digest algorithm:
+  Valid inputs include sha256, sha384, and sha512.
+* -duration: Enter the PKI tree duration (in years).
+* -srk-ca: Specify whether you want the SRK certificate to have the CA flag set. Valid inputs are:
+  'y': A standard PKI tree is created.
+  'n': A fast authentication PKI tree is created.
+For example:
+  ./ahab_pki_tree.sh --existing-ca n --use-ecc y -kl p256 -da sha256 -duration 10 -srk-ca y
+
+1.3. Generating PKI tree in Interactive mode
+$ cd ./keys
+$ ./ahab_pki_tree.sh
+  Do you want to use an existing CA key (y/n)?: n
+  Key type options (confirm targeted device supports desired key type):
+  Select the key type (possible values: rsa, rsa-pss, ecc)?: ecc
+  Enter length for elliptic curve to be used for PKI tree:
+  Possible values p256, p384, p521:  p256
+  Enter the digest algorithm to use: sha256
+  Enter PKI tree duration (years): 10
+  Do you want the SRK certificates to have the CA flag set? (y/n)?: y
+
+1.4. Update the Access Permissions of files
+$ cd ./keys
+$ chmod 644 *.pem
+$ chmod 644 *.der
+
+
+2. Generating AHAB SRK tables and eFuse HASH
+$ cd ../crts
+$ ../linux64/bin/srktool -a -d sha256 -s sha256 -t SRK_1_2_3_4_table.bin -e SRK_1_2_3_4_fuse.bin -f 1 -c SRK1_sha256_secp256r1_v3_ca_crt.pem,
+SRK2_sha256_secp256r1_v3_ca_crt.pem,SRK3_sha256_secp256r1_v3_ca_crt.pem,SRK4_sha256_secp256r1_v3_ca_crt.pem
+where:
+* -t, --table <tablefile>: Filename for output SRK table binary file, which should be named SRK_1_2_3_4_table.bin.
+* -e, --efuses <efusefile>: Filename for the output SRK efuse binary file containing the SRK table hash, which should be named SRK_1_2_3_4_fuse.bin.
+* -c, --certs <srk1>,<srk2>,...,<srk4>: X.509v3 certificate filenames. May be either DER or PEM encoded format. A maximum of 4 certificate filenames
+may be provided, must be separated by a ','with no spaces.
+
+3. Modify the CSF configuration
+$ cd ./
+$ vi csf_ahab.cfg
+  srk_source=SRK1_sha256_secp256r1_v3_ca_crt.pem
+  srk_source_index=0
+* You can modify the parameters srk_source and srk_source_index according to the actual SRK certificate files you generate.
+The former specifies the SRK name to be used, and the latter indicates its position (index) in the SRK table.
+
+4. Fuse SRK HASH
+1) Dump SRK Hash fuses values in host machine:
+$ od -t x4 SRK_1_2_3_4_fuse.bin 
+0000000 a7825cfb 0d5f1fbc 6eda710f 31e51fac
+0000020 382871c5 edc4d889 0f95ea8f 11d9a95f
+0000040
+2) Program SRK_HASH[255:0] fuses in U-BOOT console,
+u-boot=> fuse prog -y 16 0 0xa7825cfb
+u-boot=> fuse prog -y 16 1 0x0d5f1fbc
+u-boot=> fuse prog -y 16 2 0x6eda710f
+u-boot=> fuse prog -y 16 3 0x31e51fac
+u-boot=> fuse prog -y 16 4 0x382871c5
+u-boot=> fuse prog -y 16 5 0xedc4d889
+u-boot=> fuse prog -y 16 6 0x0f95ea8f
+u-boot=> fuse prog -y 16 7 0x11d9a95f
+

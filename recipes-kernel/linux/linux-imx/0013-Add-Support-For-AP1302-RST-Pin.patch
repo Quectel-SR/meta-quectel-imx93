@@ -1,0 +1,25 @@
+From 667b7cf91df82829111a94be9f5693a774156c51 Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Tue, 17 Mar 2026 18:31:52 +0800
+Subject: [PATCH] [Lyman][CAMERA]: Add support for AP1302 RST pin
+
+---
+ arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+index 39d6f8821d6c..bf289f6053a8 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+@@ -654,7 +654,7 @@ adp5585pwm_isp: pwm-isp {
+ 	ap1302: ap1302_mipi@3c {
+ 		compatible = "onsemi,ap1302";
+ 		reg = <0x3c>;
+-		#reset-gpios   = <&adp5585gpio 0 GPIO_ACTIVE_LOW>;
++		reset-gpios   = <&pcal6524 22 GPIO_ACTIVE_LOW>;
+ 		isp_en-gpios  = <&adp5585gpio_isp 2 GPIO_ACTIVE_HIGH>;
+ 		DVDD-supply   = <&reg_dvdd_1v2>;
+ 		VDDIO-supply  = <&reg_vddio_1v8>;
+-- 
+2.25.1
+

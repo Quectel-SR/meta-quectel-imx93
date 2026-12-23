@@ -1,0 +1,103 @@
+From 18764a08cfcb0ace2516851808a6208fc8b784a8 Mon Sep 17 00:00:00 2001
+From: OpenEmbedded <oe.patch@oe>
+Date: Wed, 8 Apr 2026 21:00:46 +0800
+Subject: [PATCH] remove_regulator_control_to_avoid_confilicting
+
+---
+ .../freescale/imx93-quectel-lvds-panel.dts    | 10 --------
+ drivers/gpu/drm/panel/panel-quectel-lvds.c    | 25 +------------------
+ 2 files changed, 1 insertion(+), 34 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+index 383efc4a23ce..075e5fe39b89 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-lvds-panel.dts
+@@ -14,7 +14,6 @@ lvds_panel: panel {
+ 		compatible = "quectel,lvds-panel";
+ 		backlight = <&backlight>;
+ 		power-gpios = <&pcal6524 8 GPIO_ACTIVE_HIGH>;/*154_RST_LVDS_3V3_PWR_EN  LVDS_VDD3V3 ext.GPIO8*/
+-		power-supply = <&reg_vdc_3v3>;/* VDC_3V3 power supply via regulator */
+ 		reset-gpios = <&pcal6524 21 GPIO_ACTIVE_LOW>;/* LCDC_D21 LVDS_RESET ext.GPIO21*/
+ 
+ 		port {
+@@ -24,15 +23,6 @@ panel_lvds_in: endpoint {
+ 		};
+ 	};
+ 
+-	reg_vdc_3v3: regulator-vdc-3v3 {
+-		compatible = "regulator-fixed";
+-		regulator-name = "vdc-3v3";
+-		regulator-min-microvolt = <3300000>;
+-		regulator-max-microvolt = <3300000>;
+-		gpio = <&pcal6524 13 GPIO_ACTIVE_HIGH>;/* VDC_3V3 ext.GPIO13 */
+-		enable-active-high;
+-		regulator-boot-on;/* Enable at boot time for early panel initialization */
+-	};
+ };
+ 
+ &ldb {
+diff --git a/drivers/gpu/drm/panel/panel-quectel-lvds.c b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+index d4dad38b1fbd..b3b63ee54f2e 100755
+--- a/drivers/gpu/drm/panel/panel-quectel-lvds.c
++++ b/drivers/gpu/drm/panel/panel-quectel-lvds.c
+@@ -30,7 +30,6 @@
+ 
+ struct quectel_lvds_panel {
+ 	struct drm_panel base;
+-	struct regulator *supply;	/* VDC 3.3V power supply */
+ 	struct gpio_desc *power_gpio;
+ 	struct gpio_desc *reset_gpio;
+ 
+@@ -75,9 +74,6 @@ static int quectel_lvds_unprepare(struct drm_panel *panel)
+ 	/* Turn off power GPIOs */
+ 	gpiod_set_value_cansleep(p->power_gpio, 0);
+ 
+-	/* Disable VDC 3.3V regulator */
+-	if (p->supply)
+-		regulator_disable(p->supply);
+ 
+ 	p->prepared = false;
+ 
+@@ -92,15 +88,6 @@ static int quectel_lvds_prepare(struct drm_panel *panel)
+ 	if (p->prepared)
+ 		return 0;
+ 
+-	/* Enable VDC 3.3V regulator */
+-	if (p->supply) {
+-		ret = regulator_enable(p->supply);
+-		if (ret) {
+-			dev_err(panel->dev, "failed to enable VDC 3.3V supply: %d\n", ret);
+-			return ret;
+-		}
+-	}
+-
+ 	/* Turn on power supply - set to HIGH to enable */
+ 	gpiod_set_value_cansleep(p->power_gpio, 1);
+ 
+@@ -206,16 +193,6 @@ static int quectel_lvds_panel_probe(struct platform_device *pdev)
+ 
+ 	platform_set_drvdata(pdev, panel);
+ 
+-	/* Get VDC 3.3V power supply (optional for backward compatibility) */
+-	panel->supply = devm_regulator_get_optional(&pdev->dev, "power");
+-	if (IS_ERR(panel->supply)) {
+-		if (PTR_ERR(panel->supply) == -EPROBE_DEFER)
+-			return -EPROBE_DEFER;
+-		/* If regulator not found, set to NULL (backward compatibility) */
+-		dev_info(&pdev->dev, "No power-supply regulator found, using GPIO only\n");
+-		panel->supply = NULL;
+-	}
+-
+ 	/* Get power GPIO */
+ 	panel->power_gpio = devm_gpiod_get(&pdev->dev, "power", GPIOD_OUT_HIGH);
+ 	if (IS_ERR(panel->power_gpio))
+@@ -271,4 +248,4 @@ module_platform_driver(quectel_lvds_panel_driver);
+ 
+ MODULE_AUTHOR("Quectel");
+ MODULE_DESCRIPTION("Quectel LVDS Panel Driver");
+-MODULE_LICENSE("GPL");
+\ No newline at end of file
++MODULE_LICENSE("GPL");
+-- 
+2.50.1
+

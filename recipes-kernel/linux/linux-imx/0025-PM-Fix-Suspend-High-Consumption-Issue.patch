@@ -1,0 +1,26 @@
+From cf7547a57eb4929f1ab183ff2818498f14ceb6a4 Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Mon, 8 Jun 2026 16:50:07 +0800
+Subject: [PATCH] [Lyman][PM]: Fix the problem of high power consumption in
+ suspend mode
+
+---
+ drivers/dma/pxp/pxp_dma_v3.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/dma/pxp/pxp_dma_v3.c b/drivers/dma/pxp/pxp_dma_v3.c
+index d2141e391930..40354cef9eea 100644
+--- a/drivers/dma/pxp/pxp_dma_v3.c
++++ b/drivers/dma/pxp/pxp_dma_v3.c
+@@ -2952,7 +2952,7 @@ static int pxp_store_config(struct pxp_pixmap *output,
+ 		lrc = (output->width - 1) | ((output->height - 1) << 16);
+ 		pxp_writel(op->fill_data, HW_PXP_INPUT_STORE_FILL_DATA_CH0);
+ 
+-		pxp_writel(0x1, HW_PXP_INPUT_FETCH_CTRL_CH0);
++		/* pxp_writel(0x1, HW_PXP_INPUT_FETCH_CTRL_CH0); */
+ 		pxp_writel(0, HW_PXP_INPUT_FETCH_ACTIVE_SIZE_ULC_CH0);
+ 		pxp_writel(lrc, HW_PXP_INPUT_FETCH_ACTIVE_SIZE_LRC_CH0);
+ 	}
+-- 
+2.25.1
+

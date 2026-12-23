@@ -1,0 +1,266 @@
+From 8bdab2dabfdae279eee6eb77f4a098d2390a8813 Mon Sep 17 00:00:00 2001
+From: "nano.wang" <nano.wang@quectel.com>
+Date: Fri, 10 Jul 2026 15:15:22 +0800
+Subject: [PATCH] Support muilti-DTBs for AHAB secure boot
+
+---
+ arch/arm/mach-imx/ele_ahab.c                  | 120 ++++++++++++++++++
+ arch/arm/mach-imx/imx9/Kconfig                |  17 +++
+ configs/imx93_quectel_srg093x_defconfig       |   2 +
+ ...imx93_quectel_srg093x_inline_ecc_defconfig |   2 +
+ configs/imx93_quectel_srg093xw_defconfig      |   2 +
+ ...mx93_quectel_srg093xw_inline_ecc_defconfig |   2 +
+ 6 files changed, 145 insertions(+)
+
+diff --git a/arch/arm/mach-imx/ele_ahab.c b/arch/arm/mach-imx/ele_ahab.c
+index cdf73ba3041..d0b5db6ed05 100644
+--- a/arch/arm/mach-imx/ele_ahab.c
++++ b/arch/arm/mach-imx/ele_ahab.c
+@@ -18,9 +18,26 @@
+ #include <cpu_func.h>
+ #include <asm/global_data.h>
+ #include <stdio.h>
++#include <env.h>
++#include <linux/libfdt.h>
+ 
+ DECLARE_GLOBAL_DATA_PTR;
+ 
++/*
++ * Run-time load address of the DTB consumed by the kernel (matches
++ * 'fdt_addr'/'fdt_addr_r' in the board environment) and the per-DTB slot size.
++ * Both come from Kconfig so imx-mkimage iMX93/soc.mak and U-Boot stay in sync.
++ */
++#ifndef CONFIG_KERNEL_DTB_RUN_ADDR
++#define CONFIG_KERNEL_DTB_RUN_ADDR	0x83000000
++#endif
++#ifndef CONFIG_KERNEL_DTB_SLOT_SIZE
++#define CONFIG_KERNEL_DTB_SLOT_SIZE	0x10000
++#endif
++
++#define KERNEL_DTB_RUN_ADDR	((ulong)CONFIG_KERNEL_DTB_RUN_ADDR)
++
++
+ #define IMG_CONTAINER_END_BASE         (IMG_CONTAINER_BASE + 0xFFFFUL)
+ 
+ #define AHAB_MAX_EVENTS 8
+@@ -239,6 +256,22 @@ static u8 ele_status[] = {
+ 	ELE_FAILURE_IND
+ };
+ 
++/*
++ * List of DTBs packed into the signed OS container. Each 'name' MUST match the
++ * DTB file name (same value space as the 'fdtfile' environment variable). The
++ * Nth entry is packed at KERNEL_DTB_RUN_ADDR + (N+1) * CONFIG_KERNEL_DTB_SLOT_SIZE,
++ * which MUST match the '--data <dtb> a55 <addr>' addresses in iMX93/soc.mak.
++ * Slot 0 (KERNEL_DTB_RUN_ADDR) is reserved as the run/selected address. The DTB
++ * selected by 'board_dtb' (falling back to 'fdtfile') is copied to
++ * KERNEL_DTB_RUN_ADDR after AHAB authentication.
++ */
++static const char *dtb_table[] = {
++    { "imx93-quectel-srg093x.dtb"    },
++    { "imx93-quectel-srg093xw.dtb"   },
++    { "imx93-quectel-lvds-panel.dtb" },
++    { "imx93-quectel-rgb-panel.dtb"  },
++};
++
+ static inline u32 get_idx(u8 *list, u8 tgt, u32 size)
+ {
+ 	u32 i;
+@@ -327,6 +360,66 @@ static inline bool check_in_dram(ulong addr)
+ 	return false;
+ }
+ 
++/* Packed load address of the Nth DTB in dtb_table (see iMX93/soc.mak) */
++static inline ulong dtb_src_addr(int idx)
++{
++	return KERNEL_DTB_RUN_ADDR +
++		(ulong)idx * CONFIG_KERNEL_DTB_SLOT_SIZE;
++}
++
++/*
++ * Pick the DTB requested via the 'fdtfile' environment variable and copy it
++ * to the kernel run address. Must be called only after every container image
++ * has been authenticated by ELE, since it relies on the already-verified DTB
++ * data sitting at its packed address.
++ */
++static void ahab_select_dtb(void)
++{
++	const char *sel = env_get("fdtfile");
++	u8 chosen = 0;
++	ulong src;
++	u32 sz;
++	u8 i;
++
++	if (sel) {
++		for (i = 0; i < ARRAY_SIZE(dtb_table); i++) {
++			if (!strcmp(sel, dtb_table[i])) {
++				chosen = i;
++				break;
++			}
++		}
++		if (i == ARRAY_SIZE(dtb_table)) {
++			chosen = 0;
++			printf("DTB '%s' not supported, fall back to '%s'\n",
++				sel, dtb_table[chosen]);
++		}
++	} else {
++		/*
++		 * If no DTB file is specified in the environment variables,
++		 * the first DTB in the container will be used by default.
++		 */
++		chosen = 0;
++	}
++
++	src = dtb_src_addr(chosen);
++
++	if (src == KERNEL_DTB_RUN_ADDR)
++		return;
++
++	if (fdt_check_header((void *)src)) {
++		printf("DTB '%s' at 0x%lx is not a valid FDT, skip copy\n",
++			dtb_table[chosen], src);
++		return;
++	}
++
++	sz = fdt_totalsize((void *)src);
++	memcpy((void *)KERNEL_DTB_RUN_ADDR, (void *)src, sz);
++	flush_dcache_range(KERNEL_DTB_RUN_ADDR & ~(CONFIG_SYS_CACHELINE_SIZE - 1),
++					ALIGN(KERNEL_DTB_RUN_ADDR + sz, CONFIG_SYS_CACHELINE_SIZE) - 1);
++	printf("DTB '%s' loaded to 0x%08lx\n",
++		dtb_table[chosen], KERNEL_DTB_RUN_ADDR);
++}
++
+ int authenticate_os_container(ulong addr)
+ {
+ 	struct container_hdr *phdr;
+@@ -390,6 +483,9 @@ int authenticate_os_container(ulong addr)
+ 			goto exit;
+ 	}
+ 
++	/* All images authenticated; place the requested DTB at run address */
++	ahab_select_dtb();
++
+ exit:
+ 	debug("ahab_auth_release, 0x%x\n", ret);
+ 	ahab_auth_release();
+@@ -415,6 +511,25 @@ static int do_authenticate(struct cmd_tbl *cmdtp, int flag, int argc,
+ 	return CMD_RET_SUCCESS;
+ }
+ 
++static int do_list_dtb(struct cmd_tbl *cmdtp, int flag, int argc,
++		       char *const argv[])
++{
++	const char *sel = env_get("fdtfile");
++	u8 i;
++
++	if (!sel) {
++		printf("No specified fdtfile set, default DTB will be used!!!\n");
++	} else {
++		printf("Supported DTBs (select with 'setenv fdtfile <name>'):\n");
++		for (i = 0; i < ARRAY_SIZE(dtb_table); i++)
++			printf("  %s %-30s load 0x%08lx\n",
++				(sel && !strcmp(sel, dtb_table[i])) ? "*" : " ",
++				dtb_table[i], dtb_src_addr(i));
++	}
++
++	return CMD_RET_SUCCESS;
++}
++
+ #ifdef CONFIG_IMX95
+ #define FSB_LC_OFFSET 0x414
+ #define LC_OEM_OPEN 0x10
+@@ -814,6 +929,11 @@ U_BOOT_CMD(auth_cntr, CONFIG_SYS_MAXARGS, 1, do_authenticate,
+ 	   "addr - OS container hex address\n"
+ );
+ 
++U_BOOT_CMD(list_dtb, 1, 1, do_list_dtb,
++	   "List DTBs packed in the signed OS container",
++	   ""
++);
++
+ U_BOOT_CMD(ahab_close, CONFIG_SYS_MAXARGS, 1, do_ahab_close,
+ 	   "Change AHAB lifecycle to OEM closed",
+ 	   ""
+diff --git a/arch/arm/mach-imx/imx9/Kconfig b/arch/arm/mach-imx/imx9/Kconfig
+index 492d75ca99f..25ae2440ee0 100755
+--- a/arch/arm/mach-imx/imx9/Kconfig
++++ b/arch/arm/mach-imx/imx9/Kconfig
+@@ -5,6 +5,23 @@ config AHAB_BOOT
+     help
+     This option enables the support for AHAB secure boot.
+ 
++config KERNEL_DTB_RUN_ADDR
++	hex "Run-time load address of the kernel DTB"
++	default 0x83000000
++	help
++	  Address where the DTB consumed by the kernel is expected (matches
++	  'fdt_addr'/'fdt_addr_r'). When multiple DTBs are packed into the
++	  signed OS container, the one selected via 'board_dtb'/'fdtfile' is
++	  copied here after AHAB authentication.
++
++config KERNEL_DTB_SLOT_SIZE
++	hex "Per-DTB slot size in the OS container"
++	default 0x10000
++	help
++	  Reserved size for each DTB packed into the signed OS container. The
++	  Nth packed DTB is placed at KERNEL_DTB_RUN_ADDR + N * this value.
++	  Must match KERNEL_DTB_SLOT used in imx-mkimage iMX93/soc.mak.
++
+ config IMX9
+ 	bool
+ 	select HAS_CAAM
+diff --git a/configs/imx93_quectel_srg093x_defconfig b/configs/imx93_quectel_srg093x_defconfig
+index 01790045c00..7dd2fe0b85b 100755
+--- a/configs/imx93_quectel_srg093x_defconfig
++++ b/configs/imx93_quectel_srg093x_defconfig
+@@ -32,6 +32,8 @@ CONFIG_DISTRO_DEFAULTS=y
+ CONFIG_OF_SYSTEM_SETUP=y
+ CONFIG_BOOTCOMMAND="run sr_ir_v2_cmd;run distro_bootcmd;run bsp_bootcmd"
+ CONFIG_DEFAULT_FDT_FILE="imx93-quectel-srg093x.dtb"
++CONFIG_KERNEL_DTB_RUN_ADDR=0x83000000
++CONFIG_KERNEL_DTB_SLOT_SIZE=0x10000
+ CONFIG_SYS_CBSIZE=2048
+ CONFIG_SYS_PBSIZE=2074
+ CONFIG_ARCH_MISC_INIT=y
+diff --git a/configs/imx93_quectel_srg093x_inline_ecc_defconfig b/configs/imx93_quectel_srg093x_inline_ecc_defconfig
+index fa7ed350093..86f46b447ae 100755
+--- a/configs/imx93_quectel_srg093x_inline_ecc_defconfig
++++ b/configs/imx93_quectel_srg093x_inline_ecc_defconfig
+@@ -28,6 +28,8 @@ CONFIG_REMAKE_ELF=y
+ CONFIG_DISTRO_DEFAULTS=y
+ CONFIG_BOOTCOMMAND="run distro_bootcmd;run bsp_bootcmd"
+ CONFIG_DEFAULT_FDT_FILE="imx93-quectel-srg093x.dtb"
++CONFIG_KERNEL_DTB_RUN_ADDR=0x83000000
++CONFIG_KERNEL_DTB_SLOT_SIZE=0x10000
+ CONFIG_ARCH_MISC_INIT=y
+ CONFIG_SYS_CBSIZE=2048
+ CONFIG_SYS_PBSIZE=2074
+diff --git a/configs/imx93_quectel_srg093xw_defconfig b/configs/imx93_quectel_srg093xw_defconfig
+index a78a78f40e2..82a886f1981 100755
+--- a/configs/imx93_quectel_srg093xw_defconfig
++++ b/configs/imx93_quectel_srg093xw_defconfig
+@@ -32,6 +32,8 @@ CONFIG_DISTRO_DEFAULTS=y
+ CONFIG_OF_SYSTEM_SETUP=y
+ CONFIG_BOOTCOMMAND="run sr_ir_v2_cmd;run distro_bootcmd;run bsp_bootcmd"
+ CONFIG_DEFAULT_FDT_FILE="imx93-quectel-srg093xw.dtb"
++CONFIG_KERNEL_DTB_RUN_ADDR=0x83000000
++CONFIG_KERNEL_DTB_SLOT_SIZE=0x10000
+ CONFIG_SYS_CBSIZE=2048
+ CONFIG_SYS_PBSIZE=2074
+ CONFIG_ARCH_MISC_INIT=y
+diff --git a/configs/imx93_quectel_srg093xw_inline_ecc_defconfig b/configs/imx93_quectel_srg093xw_inline_ecc_defconfig
+index 7e4c23fcb65..eb4e260bbb1 100755
+--- a/configs/imx93_quectel_srg093xw_inline_ecc_defconfig
++++ b/configs/imx93_quectel_srg093xw_inline_ecc_defconfig
+@@ -28,6 +28,8 @@ CONFIG_REMAKE_ELF=y
+ CONFIG_DISTRO_DEFAULTS=y
+ CONFIG_BOOTCOMMAND="run distro_bootcmd;run bsp_bootcmd"
+ CONFIG_DEFAULT_FDT_FILE="imx93-quectel-srg093xw.dtb"
++CONFIG_KERNEL_DTB_RUN_ADDR=0x83000000
++CONFIG_KERNEL_DTB_SLOT_SIZE=0x10000
+ CONFIG_ARCH_MISC_INIT=y
+ CONFIG_SYS_CBSIZE=2048
+ CONFIG_SYS_PBSIZE=2074
+-- 
+2.43.0
+

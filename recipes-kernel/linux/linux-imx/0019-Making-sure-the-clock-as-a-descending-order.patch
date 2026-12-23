@@ -1,0 +1,34 @@
+From d734094cff48c49465c1f9c8a726b86d35b372bb Mon Sep 17 00:00:00 2001
+From: "billy.zhang" <billy.zhang@quectel.com>
+Date: Tue, 28 Apr 2026 13:17:32 +0800
+Subject: [PATCH] [Billy][CLK]:Making sure the clock as a descending order
+
+---
+ drivers/clk/imx/clk-fracn-gppll.c | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/clk/imx/clk-fracn-gppll.c b/drivers/clk/imx/clk-fracn-gppll.c
+index 7855004d0e3c..a3bac7bf6ffd 100755
+--- a/drivers/clk/imx/clk-fracn-gppll.c
++++ b/drivers/clk/imx/clk-fracn-gppll.c
+@@ -84,14 +84,14 @@ static const struct imx_fracn_gppll_rate_table fracn_tbl[] = {
+ 	PLL_FRACN_GP(560000000U, 140, 0, 1, 0, 6),
+ 	PLL_FRACN_GP(519750000U, 173, 25, 100, 1, 8),
+ 	PLL_FRACN_GP(498000000U, 166, 0, 1, 0, 8),
+-	PLL_FRACN_GP(484000000U, 121, 0, 1, 0, 6),
+ 	PLL_FRACN_GP(488530000U, 162, 843, 1000, 0, 8),/*Quectel LVDS panel*/
++	PLL_FRACN_GP(484000000U, 121, 0, 1, 0, 6),
+ 	PLL_FRACN_GP(452088000U, 150, 696, 1000, 0, 8),/*Quectel MIPI panel*/
+-	PLL_FRACN_GP(100359000U, 33, 453, 1000, 0, 8),/*Quectel RGB panel*/
+ 	PLL_FRACN_GP(445333333U, 167, 0, 1, 0, 9),
+ 	PLL_FRACN_GP(400000000U, 200, 0, 1, 0, 12),
+ 	PLL_FRACN_GP(393216000U, 163, 84, 100, 0, 10),
+-	PLL_FRACN_GP(300000000U, 150, 0, 1, 0, 12)
++	PLL_FRACN_GP(300000000U, 150, 0, 1, 0, 12),
++	PLL_FRACN_GP(100359000U, 33, 453, 1000, 0, 8)/*Quectel RGB panel*/
+ };
+ 
+ struct imx_fracn_gppll_clk imx_fracn_gppll = {
+-- 
+2.50.1
+

@@ -1,0 +1,24 @@
+# Keep CST tools/templates, not generated PKI.
+scripts/assets/cst/keys/*
+!scripts/assets/cst/keys/*.sh
+!scripts/assets/cst/keys/*.bat
+!scripts/assets/cst/keys/convlb.exe
+scripts/assets/cst/crts/
+scripts/assets/cst/ca/*
+!scripts/assets/cst/ca/*.cnf
+
+# Merged CST tree assembled by build.sh when CST_KEYS_DIR points outside
+.cst-staged/
+.cst-generated/
+
+# --- build / packaging output ----------------------------------------------
+build_*/
+/images/
+downloads/
+sstate-cache/
+recipes-isp-firmware/ap1302/ap1302-firmware/*.bin
+
+# --- Windows / editor noise ------------------------------------------------
+Thumbs.db
+desktop.ini
+*~

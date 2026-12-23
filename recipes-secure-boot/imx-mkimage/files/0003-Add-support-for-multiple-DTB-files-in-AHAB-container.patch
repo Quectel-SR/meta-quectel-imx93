@@ -1,0 +1,45 @@
+From 731472a08c1b9511ce7770eedd0b355c5479c7d3 Mon Sep 17 00:00:00 2001
+From: "nano.wang" <nano.wang@quectel.com>
+Date: Fri, 10 Jul 2026 15:28:21 +0800
+Subject: [PATCH] Add support for multiple DTB files in AHAB containers
+
+---
+ iMX93/soc.mak | 15 ++++++++++++++-
+ 1 file changed, 14 insertions(+), 1 deletion(-)
+
+diff --git a/iMX93/soc.mak b/iMX93/soc.mak
+index 50697bb..1c5172e 100644
+--- a/iMX93/soc.mak
++++ b/iMX93/soc.mak
+@@ -33,6 +33,13 @@ LPDDR_FW_VERSION ?= _v202201
+ SPL_A55_IMG ?= u-boot-spl-ddr.bin
+ KERNEL_DTB ?= imx93-quectel-srg093x.dtb   # Used by kernel authentication
+ KERNEL_DTB_ADDR ?= 0x83000000
++# Per-DTB slot size; packed DTBs are placed at KERNEL_DTB_ADDR + N*slot.
++# Keep in sync with the addresses in U-Boot ele_ahab.c dtb_table[].
++KERNEL_DTB_SLOT ?= 0x10000
++KERNEL_DTB_ADDR1 ?= $(shell printf '0x%x' $$(($(KERNEL_DTB_ADDR) + 0 * $(KERNEL_DTB_SLOT))))
++KERNEL_DTB_ADDR2 ?= $(shell printf '0x%x' $$(($(KERNEL_DTB_ADDR) + 1 * $(KERNEL_DTB_SLOT))))
++KERNEL_DTB_ADDR3 ?= $(shell printf '0x%x' $$(($(KERNEL_DTB_ADDR) + 2 * $(KERNEL_DTB_SLOT))))
++KERNEL_DTB_ADDR4 ?= $(shell printf '0x%x' $$(($(KERNEL_DTB_ADDR) + 3 * $(KERNEL_DTB_SLOT))))
+ KERNEL_ADDR ?= 0x80400000
+ # This Capsule_GUID is reserved by NXP
+ CAPSULE_GUID = bc550d86-da26-4b70-ac05-2a448eda6f21
+@@ -314,7 +321,13 @@ flash_sentinel: $(MKIMG) ahabfw.bin
+ 	./$(MKIMG) -soc IMX9 -c -sentinel ahabfw.bin -out flash.bin
+ 
+ flash_kernel: $(MKIMG) Image $(KERNEL_DTB)
+-	./$(MKIMG) -soc IMX9 -c -ap Image a55 $(KERNEL_ADDR) --data $(KERNEL_DTB) a55 $(KERNEL_DTB_ADDR) -out flash.bin
++	./$(MKIMG) -soc IMX9 -c -ap Image a55 $(KERNEL_ADDR) \
++		--data imx93-quectel-srg093x.dtb    a55 $(KERNEL_DTB_ADDR1) \
++		--data imx93-quectel-srg093xw.dtb   a55 $(KERNEL_DTB_ADDR2) \
++		--data imx93-quectel-lvds-panel.dtb a55 $(KERNEL_DTB_ADDR3) \
++		--data imx93-quectel-rgb-panel.dtb  a55 $(KERNEL_DTB_ADDR4) \
++		-out flash.bin
++		
+ 
+ flash_bootaux_cntr: $(MKIMG) $(MCU_IMG)
+ 	./$(MKIMG) -soc IMX9 -c -m33 $(MCU_IMG) 0 $(MCU_TCM_ADDR) $(MCU_TCM_ADDR_ACORE_VIEW) -out flash.bin
+-- 
+2.43.0
+

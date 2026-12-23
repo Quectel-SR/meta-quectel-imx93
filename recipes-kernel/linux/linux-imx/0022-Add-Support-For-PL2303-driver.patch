@@ -1,0 +1,12 @@
+diff --git a/arch/arm64/configs/imx_v8_defconfig b/arch/arm64/configs/imx_v8_defconfig
+index b051ec7261d9..a53f1a829ea2 100755
+--- a/arch/arm64/configs/imx_v8_defconfig
++++ b/arch/arm64/configs/imx_v8_defconfig
+@@ -802,6 +802,7 @@ CONFIG_USB_SERIAL_CONSOLE=y
+ CONFIG_USB_SERIAL_GENERIC=y
+ CONFIG_USB_SERIAL_SIMPLE=y
+ CONFIG_USB_SERIAL_CP210X=m
++CONFIG_USB_SERIAL_PL2303=y
+ CONFIG_USB_SERIAL_FTDI_SIO=y
+ CONFIG_USB_SERIAL_OPTION=m
+ CONFIG_USB_TEST=m

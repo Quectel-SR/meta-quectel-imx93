@@ -1,0 +1,29 @@
+From 0eb96243809fb37bde3eea13867221d3b4f34bc7 Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Fri, 23 Jan 2026 15:10:14 +0800
+Subject: [PATCH] [Lyman][Thermal]: Modify the thermal temperature thresholds:
+ cpu-alert: 85C, cpu-crit: 102C
+
+---
+ .../boot/dts/freescale/imx93-quectel-srg093x-common.dts   | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+index a905497ec376..8cd128873519 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+@@ -1134,3 +1134,11 @@ mipi_csi_ep: endpoint {
+ 		};
+ 	};
+ };
++
++&cpu_alert {
++    temperature = <85000>;
++};
++
++&cpu_crit {
++    temperature = <102000>;
++};
+-- 
+2.25.1
+

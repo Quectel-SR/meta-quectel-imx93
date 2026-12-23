@@ -1,0 +1,91 @@
+From baefdf2ba724e75199d8e2835e667c05a35f90fa Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Fri, 23 Jan 2026 15:33:21 +0800
+Subject: [PATCH] [Lyman][Thermal]: Modify the thermal temperature thresholds
+ in uboot, cpu-alert:85C, cpu-crit:95C
+
+---
+ arch/arm/dts/imx93-quectel-srg093x.dts  | 8 ++++++++
+ arch/arm/dts/imx93-quectel-srg093xw.dts | 8 ++++++++
+ arch/arm/mach-imx/imx9/native/soc.c     | 4 ++--
+ drivers/thermal/imx_tmu.c               | 4 ++--
+ 4 files changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/arch/arm/dts/imx93-quectel-srg093x.dts b/arch/arm/dts/imx93-quectel-srg093x.dts
+index beafdd35ebd..d40c3091a4e 100755
+--- a/arch/arm/dts/imx93-quectel-srg093x.dts
++++ b/arch/arm/dts/imx93-quectel-srg093x.dts
+@@ -463,6 +463,14 @@
+ 	status = "okay";
+ };
+ 
++&cpu_alert {
++	temperature = <85000>;
++};
++
++&cpu_crit {
++	temperature = <102000>;
++};
++
+ &iomuxc {
+ 	pinctrl_eqos: eqosgrp {
+ 		fsl,pins = <
+diff --git a/arch/arm/dts/imx93-quectel-srg093xw.dts b/arch/arm/dts/imx93-quectel-srg093xw.dts
+index beafdd35ebd..a0a420eb271 100755
+--- a/arch/arm/dts/imx93-quectel-srg093xw.dts
++++ b/arch/arm/dts/imx93-quectel-srg093xw.dts
+@@ -463,6 +463,14 @@
+ 	status = "okay";
+ };
+ 
++&cpu_alert {
++    temperature = <85000>;
++};
++
++&cpu_crit {
++    temperature = <102000>;
++};
++
+ &iomuxc {
+ 	pinctrl_eqos: eqosgrp {
+ 		fsl,pins = <
+diff --git a/arch/arm/mach-imx/imx9/native/soc.c b/arch/arm/mach-imx/imx9/native/soc.c
+index a50be0651c2..d00a051d4b4 100644
+--- a/arch/arm/mach-imx/imx9/native/soc.c
++++ b/arch/arm/mach-imx/imx9/native/soc.c
+@@ -880,8 +880,8 @@ int board_fix_fdt(void *fdt)
+ 
+ int ft_system_setup(void *blob, struct bd_info *bd)
+ {
+-	if (fixup_thermal_trips(blob, "cpu-thermal"))
+-		printf("Failed to update cpu-thermal trip(s)");
++	//if (fixup_thermal_trips(blob, "cpu-thermal"))
++	//	printf("Failed to update cpu-thermal trip(s)");
+ 
+ 	if (is_imx9351() || is_imx9331() || is_imx9321() || is_imx9311() || is_imx9301())
+ 		disable_cpu_nodes(blob, 1);
+diff --git a/drivers/thermal/imx_tmu.c b/drivers/thermal/imx_tmu.c
+index ca775e5c7d5..06656e12f23 100644
+--- a/drivers/thermal/imx_tmu.c
++++ b/drivers/thermal/imx_tmu.c
+@@ -237,7 +237,7 @@ int imx_tmu_get_temp(struct udevice *dev, int *temp)
+ 	if (ret)
+ 		return ret;
+ 
+-	while (cpu_tmp >= pdata->alert) {
++	while (cpu_tmp >= pdata->critical) {
+ 		dev_crit(dev, "CPU Temperature (%dC) is beyond alert (%dC), close to critical (%dC) waiting...\n",
+ 			 cpu_tmp / 1000, pdata->alert / 1000, pdata->critical / 1000);
+ 		mdelay(pdata->polling_delay);
+@@ -626,7 +626,7 @@ static int imx_tmu_parse_fdt(struct udevice *dev)
+ 			continue;
+ 	}
+ 
+-	dev_dbg(dev, "id %d polling_delay %d, critical %d, alert %d\n",
++	dev_crit(dev, "id %d polling_delay %d, critical %d, alert %d\n",
+ 		pdata->id, pdata->polling_delay, pdata->critical, pdata->alert);
+ 
+ 	return 0;
+-- 
+2.25.1
+

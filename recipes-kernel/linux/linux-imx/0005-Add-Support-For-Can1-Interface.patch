@@ -1,0 +1,131 @@
+From 93cce8cc1707539b78ed68a12409709e0feb6a9a Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Wed, 21 Jan 2026 11:36:30 +0800
+Subject: [PATCH] [Lyman][CAN] Add support for can1
+
+---
+ .../imx93-quectel-srg093x-common.dts          | 65 ++++---------------
+ 1 file changed, 13 insertions(+), 52 deletions(-)
+
+diff --git a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+index d7bb9589a3c4..a905497ec376 100755
+--- a/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
++++ b/arch/arm64/boot/dts/freescale/imx93-quectel-srg093x-common.dts
+@@ -85,12 +85,12 @@ ethosu {
+ 		power-domains = <&mlmix>;
+ 	};
+ 
+-	reg_can2_stby: regulator-can2-stby {
++	reg_can1_stby: regulator-can1-stby {
+ 		compatible = "regulator-fixed";
+-		regulator-name = "can2-stby";
++		regulator-name = "can1-stby";
+ 		regulator-min-microvolt = <3300000>;
+ 		regulator-max-microvolt = <3300000>;
+-		#gpio = <&adp5585gpio 5 GPIO_ACTIVE_LOW>;
++		gpio = <&pcal6524 23 GPIO_ACTIVE_LOW>;
+ 		enable-active-low;
+ 	};
+ 
+@@ -225,18 +225,6 @@ sound-wm8962 {
+ 			"IN1R", "AMIC";
+ 	};
+ 
+-	sound-micfil {
+-		compatible = "fsl,imx-audio-card";
+-		model = "micfil-audio";
+-		pri-dai-link {
+-			link-name = "micfil hifi";
+-			format = "i2s";
+-			cpu {
+-				sound-dai = <&micfil>;
+-			};
+-		};
+-	};
+-
+ 	bt_sco_codec: bt_sco_codec {
+ 		#sound-dai-cells = <1>;
+ 		compatible = "linux,bt-sco";
+@@ -296,17 +284,6 @@ &sai3 {
+ 	status = "okay";
+ };
+ 
+-&micfil {
+-	#sound-dai-cells = <0>;
+-	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&pinctrl_pdm>;
+-	pinctrl-1 = <&pinctrl_pdm_sleep>;
+-	assigned-clocks = <&clk IMX93_CLK_PDM>;
+-	assigned-clock-parents = <&clk IMX93_CLK_AUDIO_PLL>;
+-	assigned-clock-rates = <49152000>;
+-	status = "okay";
+-};
+-
+ &xcvr {
+ 	#sound-dai-cells = <0>;
+ 	pinctrl-names = "default", "sleep";
+@@ -360,11 +337,11 @@ dsi_to_adv7535: endpoint {
+ 	};
+ };
+ 
+-&flexcan2 {
++&flexcan1 {
+ 	pinctrl-names = "default", "sleep";
+-	pinctrl-0 = <&pinctrl_flexcan2>;
+-	pinctrl-1 = <&pinctrl_flexcan2_sleep>;
+-	xceiver-supply = <&reg_can2_stby>;
++	pinctrl-0 = <&pinctrl_flexcan1>;
++	pinctrl-1 = <&pinctrl_flexcan1_sleep>;
++	xceiver-supply = <&reg_can1_stby>;
+ 	status = "okay";
+ };
+ 
+@@ -839,16 +816,16 @@ MX93_PAD_ENET2_TX_CTL__GPIO4_IO20               0x51e
+ 		>;
+ 	};
+ 
+-	pinctrl_flexcan2: flexcan2grp {
++	pinctrl_flexcan1: flexcan1grp {
+ 		fsl,pins = <
+-			MX93_PAD_GPIO_IO25__CAN2_TX	0x139e
+-			MX93_PAD_GPIO_IO27__CAN2_RX	0x139e
++			MX93_PAD_PDM_CLK__CAN1_TX			0x139e
++			MX93_PAD_PDM_BIT_STREAM0__CAN1_RX	0x139e
+ 		>;
+ 	};
+-	pinctrl_flexcan2_sleep: flexcan2sleepgrp {
++	pinctrl_flexcan1_sleep: flexcan1sleepgrp {
+ 		fsl,pins = <
+-			MX93_PAD_GPIO_IO25__GPIO2_IO25  0x31e
+-			MX93_PAD_GPIO_IO27__GPIO2_IO27	0x31e
++			MX93_PAD_PDM_CLK__GPIO1_IO08  			0x31e
++			MX93_PAD_PDM_BIT_STREAM0__GPIO1_IO09	0x31e
+ 		>;
+ 	};
+ 
+@@ -1107,22 +1084,6 @@ MX93_PAD_GPIO_IO20__GPIO2_IO20			0x51e
+ 		>;
+ 	};
+ 
+-	pinctrl_pdm: pdmgrp {
+-		fsl,pins = <
+-			MX93_PAD_PDM_CLK__PDM_CLK			0x31e
+-			MX93_PAD_PDM_BIT_STREAM0__PDM_BIT_STREAM00	0x31e
+-			MX93_PAD_PDM_BIT_STREAM1__PDM_BIT_STREAM01	0x31e
+-		>;
+-	};
+-
+-	pinctrl_pdm_sleep: pdmgrpsleep {
+-		fsl,pins = <
+-			MX93_PAD_PDM_CLK__GPIO1_IO08			0x31e
+-			MX93_PAD_PDM_BIT_STREAM0__GPIO1_IO09		0x31e
+-			MX93_PAD_PDM_BIT_STREAM1__GPIO1_IO10		0x31e
+-		>;
+-	};
+-
+ 	pinctrl_spdif: spdifgrp {
+ 		fsl,pins = <
+ 			MX93_PAD_GPIO_IO22__SPDIF_IN		0x3fe
+-- 
+2.25.1
+

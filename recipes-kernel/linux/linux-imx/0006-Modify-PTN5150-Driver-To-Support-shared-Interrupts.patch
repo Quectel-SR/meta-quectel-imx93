@@ -1,0 +1,58 @@
+From d9a0a08710f950cac371c4f93eb1cb9761638b05 Mon Sep 17 00:00:00 2001
+From: "lyman.zhu" <lyman.zhu@quectel.com>
+Date: Fri, 23 Jan 2026 14:06:38 +0800
+Subject: [PATCH] [Lyman][USB]: modify PTN5150 driver to support shared
+ interrupts
+
+---
+ drivers/extcon/extcon-ptn5150.c | 24 ++++++++++++++++++++----
+ 1 file changed, 20 insertions(+), 4 deletions(-)
+
+diff --git a/drivers/extcon/extcon-ptn5150.c b/drivers/extcon/extcon-ptn5150.c
+index 4616da7e5430..3a95939c12cf 100644
+--- a/drivers/extcon/extcon-ptn5150.c
++++ b/drivers/extcon/extcon-ptn5150.c
+@@ -171,11 +171,28 @@ static void ptn5150_irq_work(struct work_struct *work)
+ 
+ static irqreturn_t ptn5150_irq_handler(int irq, void *data)
+ {
++	int ret = 0;
++	unsigned int int_status = 0;
+ 	struct ptn5150_info *info = data;
+ 
+-	schedule_work(&info->irq_work);
++	mutex_lock(&info->mutex);
++
++	/* Clear interrupt. Read would clear the register */
++	ret = regmap_read(info->regmap, PTN5150_REG_INT_REG_STATUS,
++			&int_status);
++	if (ret) {
++		dev_err(info->dev,
++			"failed to read INT REG STATUS %d\n", ret);
++	}
++
++	mutex_unlock(&info->mutex);
+ 
+-	return IRQ_HANDLED;
++	if(!int_status) {
++		return IRQ_NONE;
++	} else {
++		schedule_work(&info->irq_work);
++		return IRQ_HANDLED;
++	}
+ }
+ 
+ static int ptn5150_init_dev_type(struct ptn5150_info *info)
+@@ -277,8 +294,7 @@ static int ptn5150_i2c_probe(struct i2c_client *i2c)
+ 
+ 	ret = devm_request_threaded_irq(dev, info->irq, NULL,
+ 					ptn5150_irq_handler,
+-					IRQF_TRIGGER_FALLING |
+-					IRQF_ONESHOT,
++					IRQF_SHARED | IRQF_TRIGGER_LOW | IRQF_ONESHOT,
+ 					i2c->name, info);
+ 	if (ret < 0) {
+ 		dev_err(dev, "failed to request handler for INTB IRQ\n");
+-- 
+2.25.1
+
