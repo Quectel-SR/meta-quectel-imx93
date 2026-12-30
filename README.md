@@ -31,7 +31,6 @@ repo init -u https://github.com/Quectel-SR/quectel-manifest \
      -b imx-linux-scarthgap -m qct-imx93-6.6.52-2.2.1.xml
 repo sync -j4
 sources/meta-quectel-imx93/scripts/build.sh srg093x -j 8
-./build.sh srg093xw -j 8
 ```
 
 Manual image build:
@@ -39,7 +38,7 @@ Manual image build:
 ```bash
 MACHINE=imx93-srg093x DISTRO=fsl-imx-xwayland \
     source sources/meta-quectel-imx93/scripts/qct-setup-release.sh -b build_srg093x
-bitbake qct-image-base swupdate-image
+bitbake qct-image-base
 ```
 
 Setup requests license acceptance before fetching external components.
