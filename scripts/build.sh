@@ -3,7 +3,7 @@ set -e
 # check input params
 if [ $# -lt 1 ]; then
     echo "Usage:"
-    echo "  ./build.sh <product_name> [-m|--mode boot_mode] [-v|--version build_version] [-d|--dir build_dir] [-j|--jobs jobs] [--factory]"
+    echo "  ./build.sh <product_name> [-m|--mode boot_mode] [-v|--version build_version] [-d|--dir build_dir] [-j|--jobs jobs] [--wifi] [--factory]"
     echo ""
     echo "Description:"
     echo "  <product_name> is required, supports srg093x and srg093xw; all other options are optional."
@@ -13,7 +13,8 @@ if [ $# -lt 1 ]; then
     echo "  -v|--version    build version"
     echo "  -d|--dir        build dir"
     echo "  -j|--jobs       parallel threads for BB_NUMBER_THREADS and PARALLEL_MAKE (omit to use default)"
-    echo "  --factory       include the internal factory layer and tools"
+    echo "  --wifi          include the internal Wi-Fi/BT, HaLow and cellular layer for all i.MX 93 machines"
+    echo "  --factory       include the internal factory layer and AT Server tools"
     echo ""
     echo "Example:"
     echo "  ./build.sh srg093x"
@@ -21,7 +22,9 @@ if [ $# -lt 1 ]; then
     echo "  ./build.sh srg093x -v SRG093XR01A01_LP6.6.52_2.2.1_V01"
     echo "  ./build.sh srg093xw -v SRG093XWR01A01_LP6.6.52_2.2.1_V01 -d build_srg093xw"
     echo "  ./build.sh srg093x -v SRG093XR01A01_LP6.6.52_2.2.1_V01 -d build_srg093x -j 8"
+    echo "  ./build.sh srg093xw --wifi"
     echo "  ./build.sh srg093x --factory"
+    echo "  ./build.sh srg093xw --wifi --factory"
 
     exit 1
 fi
@@ -47,6 +50,7 @@ BUILD_VERSION=
 IS_SECURE=0
 JOBS=
 FACTORY_MODE=0
+WIFI_MODE=0
 SECURE_BOOT_LAYER="meta-secure-boot"
 QCT_SECURE_BOOT_LAYER="meta-quectel-secure-boot"
 NXP_SECURITY_SOURCE="${NXP_SECURITY_SOURCE:-$DIR/sources/meta-nxp-security-reference-design}"
@@ -129,6 +133,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --factory)
             FACTORY_MODE=1
+            shift
+            ;;
+        --wifi)
+            WIFI_MODE=1
             shift
             ;;
         *)
@@ -219,6 +227,48 @@ if [ "$FACTORY_MODE" -eq 1 ]; then
     esac
 fi
 
+WIFI_LAYER=
+if [ "$WIFI_MODE" -eq 1 ]; then
+    if [ -n "${QCT_WIFI_LAYER:-}" ]; then
+        WIFI_LAYER="$QCT_WIFI_LAYER"
+    elif [ "$FACTORY_MODE" -eq 1 ]; then
+        WIFI_LAYER="$FACTORY_LAYER/meta-quectel-wifi"
+    else
+        FACTORY_ROOT="${QCT_FACTORY_LAYER:-$DIR/sources/meta-quectel-factory}"
+        case "$FACTORY_ROOT" in
+            /*) ;;
+            *) FACTORY_ROOT="$DIR/$FACTORY_ROOT" ;;
+        esac
+        if [ -f "$FACTORY_ROOT/meta-quectel-wifi/conf/layer.conf" ]; then
+            WIFI_LAYER="$FACTORY_ROOT/meta-quectel-wifi"
+        elif [ -f "$DIR/sources/meta-quectel-wifi/conf/layer.conf" ]; then
+            WIFI_LAYER="$DIR/sources/meta-quectel-wifi"
+        else
+            if [ -z "${QCT_FACTORY_LAYER:-}" ] && [ ! -e "$FACTORY_ROOT" ] && [ ! -L "$FACTORY_ROOT" ]; then
+                qct_fetch_factory_layer "$FACTORY_ROOT"
+            fi
+            WIFI_LAYER="$FACTORY_ROOT/meta-quectel-wifi"
+        fi
+    fi
+    case "$WIFI_LAYER" in
+        /*) ;;
+        *) WIFI_LAYER="$DIR/$WIFI_LAYER" ;;
+    esac
+    if [ ! -f "$WIFI_LAYER/conf/layer.conf" ]; then
+        echo "error: Wi-Fi layer not found at $WIFI_LAYER." >&2
+        echo "       Set QCT_WIFI_LAYER to an existing meta-quectel-wifi layer." >&2
+        echo "       Or set QCT_FACTORY_LAYER to the factory checkout containing meta-quectel-wifi." >&2
+        exit 1
+    fi
+    WIFI_LAYER=$(cd "$WIFI_LAYER" && pwd -P)
+    case "$WIFI_LAYER" in
+        *[[:space:]\"\\]*)
+            echo "error: Wi-Fi layer path cannot contain whitespace, quotes or backslashes: $WIFI_LAYER" >&2
+            exit 1
+            ;;
+    esac
+fi
+
 MACHINE_SETUP_SCRIPT="$LAYER_DIR/scripts/qct-setup-release.sh"
 QUECTEL_VERSION_FILE="$LAYER_DIR/recipes-quectel-app/quectel-version/files/quectel_project_version"
 
@@ -243,6 +293,13 @@ fi
 echo $BUILD_VERSION > $QUECTEL_VERSION_FILE
 
 cd "$DIR"
+
+if [ "$WIFI_MODE" -eq 1 ]; then
+    SRG_PROJECT_NAME="${BUILD_MACHINE,,}"
+    SRG_PROJECT_NAME="${SRG_PROJECT_NAME%w}"
+    QCT_BSP_ROOT="$DIR" SRG_PROJECT_NAME="$SRG_PROJECT_NAME" \
+        bash "$WIFI_LAYER/scripts/check-wifi-firmware.sh"
+fi
 
 # Fail before the multi-hour bitbake run, not after it, when an input that is
 # only needed for packaging is missing.
@@ -307,6 +364,55 @@ if [ "$BOOT_MODE" = "secure" ]; then
     echo "### Using signing PKI: $CST_KEYS ###"
 fi
 
+
+
+ensure_commercial_license() {
+    local conf="$1"
+    if [ ! -f "$conf" ]; then
+        return 0
+    fi
+    if grep -qE '^[[:space:]]*LICENSE_FLAGS_ACCEPTED[^#]*(=|:=|\+=|=\+|\.=|\?=|:append|:prepend).*commercial' "$conf"; then
+        return 0
+    fi
+    {
+        printf '\n# Accept commercial licenses (for gstreamer1.0-libav, etc.)\n'
+        printf '%s\n' 'LICENSE_FLAGS_ACCEPTED += "commercial"'
+    } >> "$conf"
+    echo "### Added commercial license acceptance to $conf ###"
+}
+
+ensure_quectel_layers() {
+    local show_layers spec layer_name layer_path configured
+    if ! show_layers=$(bitbake-layers show-layers); then
+        echo "error: unable to inspect configured BitBake layers." >&2
+        exit 1
+    fi
+    for spec in \
+        "quectel-imx93:$LAYER_DIR" \
+        "swupdate:$LAYER_DIR/layers/meta-swupdate" \
+        "swupdate-imx:$LAYER_DIR/layers/meta-swupdate-imx"; do
+        layer_name=${spec%%:*}
+        layer_path=${spec#*:}
+        if [ ! -d "$layer_path" ]; then
+            continue
+        fi
+        configured=$(printf '%s\n' "$show_layers" | awk -v n="$layer_name" '$1 == n { print $2 }')
+        if [ -n "$configured" ]; then
+            if [ ! -d "$configured" ] || [ "$(cd "$configured" && pwd -P)" != "$(cd "$layer_path" && pwd -P)" ]; then
+                echo "error: a different $layer_name layer is already configured: $configured" >&2
+                exit 1
+            fi
+        else
+            echo "### Adding required Quectel layer: $layer_name ($layer_path) ###"
+            bitbake-layers add-layer "$layer_path"
+            if ! show_layers=$(bitbake-layers show-layers); then
+                echo "error: unable to inspect configured BitBake layers after adding $layer_name." >&2
+                exit 1
+            fi
+        fi
+    done
+}
+
 secure_build_env() {
     if [ -d $DIR/$BUILD_DIRECTORY/tmp/deploy/images/$QUECTEL_MACHINE/ ]; then
         files=( $(find "$DIR/$BUILD_DIRECTORY/tmp/deploy/images/$QUECTEL_MACHINE/" -name "signed-*.bin-flash_singleboot") )
@@ -360,6 +466,8 @@ if [ -d "$BUILD_DIRECTORY" ]; then
 else
     EULA="$EULA" MACHINE=$QUECTEL_MACHINE DISTRO=fsl-imx-xwayland source $MACHINE_SETUP_SCRIPT -b $BUILD_DIRECTORY
 fi
+ensure_quectel_layers
+ensure_commercial_license "$QCT_BUILD_CONF"
 qct_record_licenses "$QCT_BUILD_CONF"
 if grep -Fq "$LAYER_DIR/layers/meta-nxp-security-reference-design/" "$DIR/$BUILD_DIRECTORY/conf/bblayers.conf"; then
     echo "error: build directory references the old bundled secure boot layer." >&2
@@ -414,27 +522,48 @@ IMAGE_TARGET=qct-image-base
 if [ "$BOOT_MODE" = "secure" ]; then
     IMAGE_TARGET=qct-image-base-secure-boot
 fi
-FACTORY_PRECONF=
 if [ "$FACTORY_MODE" -eq 1 ]; then
     IMAGE_TARGET=qct-image-factory
     if [ "$BOOT_MODE" = "secure" ]; then
         IMAGE_TARGET=qct-image-factory-secure-boot
     fi
-    if ! FACTORY_LAYERS=$(bitbake-layers show-layers); then
+fi
+
+EXTRA_PRECONF=
+if [ "$FACTORY_MODE" -eq 1 ] || [ "$WIFI_MODE" -eq 1 ]; then
+    if ! CONFIGURED_LAYERS=$(bitbake-layers show-layers); then
         echo "error: unable to inspect configured BitBake layers." >&2
         exit 1
     fi
-    CONFIGURED_FACTORY=$(printf '%s\n' "$FACTORY_LAYERS" | awk '$1 == "quectel-factory" { print $2 }')
-    if [ -n "$CONFIGURED_FACTORY" ]; then
-        CONFIGURED_FACTORY=$(cd "$CONFIGURED_FACTORY" && pwd -P)
-        if [ "$CONFIGURED_FACTORY" != "$FACTORY_LAYER" ]; then
-            echo "error: a different factory layer is already configured: $CONFIGURED_FACTORY" >&2
-            exit 1
+    EXTRA_LAYERS=
+    if [ "$FACTORY_MODE" -eq 1 ]; then
+        CONFIGURED_FACTORY=$(printf '%s\n' "$CONFIGURED_LAYERS" | awk '$1 == "quectel-factory" { print $2 }')
+        if [ -n "$CONFIGURED_FACTORY" ]; then
+            CONFIGURED_FACTORY=$(cd "$CONFIGURED_FACTORY" && pwd -P)
+            if [ "$CONFIGURED_FACTORY" != "$FACTORY_LAYER" ]; then
+                echo "error: a different factory layer is already configured: $CONFIGURED_FACTORY" >&2
+                exit 1
+            fi
+        else
+            EXTRA_LAYERS="${EXTRA_LAYERS:+$EXTRA_LAYERS }$FACTORY_LAYER"
         fi
-    else
-        FACTORY_PRECONF=$(mktemp --suffix=.conf "${TMPDIR:-/tmp}/qct-factory-layer.XXXXXXXX")
-        trap 'rm -f -- "$FACTORY_PRECONF"' EXIT
-        printf 'BBLAYERS:append = " %s"\n' "$FACTORY_LAYER" > "$FACTORY_PRECONF"
+    fi
+    if [ "$WIFI_MODE" -eq 1 ]; then
+        CONFIGURED_WIFI=$(printf '%s\n' "$CONFIGURED_LAYERS" | awk '$1 == "quectel-wifi" { print $2 }')
+        if [ -n "$CONFIGURED_WIFI" ]; then
+            CONFIGURED_WIFI=$(cd "$CONFIGURED_WIFI" && pwd -P)
+            if [ "$CONFIGURED_WIFI" != "$WIFI_LAYER" ]; then
+                echo "error: a different Wi-Fi layer is already configured: $CONFIGURED_WIFI" >&2
+                exit 1
+            fi
+        else
+            EXTRA_LAYERS="${EXTRA_LAYERS:+$EXTRA_LAYERS }$WIFI_LAYER"
+        fi
+    fi
+    if [ -n "$EXTRA_LAYERS" ]; then
+        EXTRA_PRECONF=$(mktemp --suffix=.conf "${TMPDIR:-/tmp}/qct-extra-layers.XXXXXXXX")
+        trap 'rm -f -- "$EXTRA_PRECONF"' EXIT
+        printf 'BBLAYERS:append = " %s"\n' "$EXTRA_LAYERS" > "$EXTRA_PRECONF"
     fi
 fi
 
@@ -446,9 +575,9 @@ if [ "$BOOT_MODE" = "secure" ]; then
         bitbake imx-boot-signature linux-imx-signature -c deploy -f
     fi
 fi
-if [ -n "$FACTORY_PRECONF" ]; then
-    bitbake -r "$FACTORY_PRECONF" "$IMAGE_TARGET"
-    bitbake -r "$FACTORY_PRECONF" swupdate-image
+if [ -n "$EXTRA_PRECONF" ]; then
+    bitbake -r "$EXTRA_PRECONF" "$IMAGE_TARGET"
+    bitbake -r "$EXTRA_PRECONF" swupdate-image
 else
     bitbake "$IMAGE_TARGET"
     bitbake swupdate-image
